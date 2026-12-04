@@ -661,7 +661,7 @@ int main(int argc, char **argv) {
     CUDA_CHECK(cudaMallocHost(&h_NFound_pinned, sizeof(uint32_t)));
     CUDA_CHECK(cudaMallocHost(&h_Found_pinned,  MAX_FOUND_PER_CHUNK * sizeof(uint128_c)));
 
-    int threads = 256;
+    int threads = 1024;
     int sieve_blocks = prop.multiProcessorCount * 32;
     int tf_blocks    = prop.multiProcessorCount * 32;
 
