@@ -896,6 +896,7 @@ int main(int argc, char **argv) {
         int total_found_k = 0;
 
         u128 last_K = K;
+        u128 last_tested_K = K; // last chunk K actually submitted (K <= K2)
         int64_t chunk_count = 0;
         double report_start = monotonic_sec();
         double run_start = report_start;
@@ -927,11 +928,23 @@ int main(int argc, char **argv) {
                     u128_to_str(fq, s_fq);
 
                     bool ok = verify_mersenne_factor_host(P, fq);
-                    printf("# %" PRIu64 " kfactor %s -> factor %s (%.2f bits) [CPU verify: %s]\n",
-                           P, s_fk, s_fq, k_to_bit(P, fk), ok ? "OK" : "FAIL!");
+                    if (!ok) {
+                        printf("# %" PRIu64 " kfactor %s -> factor %s (%.2f bits) [CPU verify: FAIL!]\n",
+                               P, s_fk, s_fq, k_to_bit(P, fk));
+                        fflush(stdout);
+                        continue;
+                    }
+                    if (!is_probable_prime_u128(fq)) {
+                        printf("# %" PRIu64 " kfactor %s -> factor %s (%.2f bits) [composite, skipping]\n",
+                               P, s_fk, s_fq, k_to_bit(P, fk));
+                        fflush(stdout);
+                        continue;
+                    }
+                    printf("# %" PRIu64 " kfactor %s -> factor %s (%.2f bits) [CPU verify: OK]\n",
+                           P, s_fk, s_fq, k_to_bit(P, fk));
                     fflush(stdout);
 
-                    if (ok && total_found_k < 1024) {
+                    if (total_found_k < 1024) {
                         found_k[total_found_k++] = fk;
                     }
                 }
@@ -964,7 +977,7 @@ int main(int argc, char **argv) {
             }
         };
 
-        while (true) {
+        while (K <= K2) {
             @autoreleasepool {
                 int slot = (int)(step & 1ULL);
                 completeSlot(slot);
@@ -1068,10 +1081,8 @@ int main(int argc, char **argv) {
                     inFlightCmd[slot] = cmd;
                 }
 
+                last_tested_K = K;
                 step++;
-                if (K > K2) {
-                    break;
-                }
                 K += (u128)M;
             }
         }
@@ -1091,7 +1102,7 @@ int main(int argc, char **argv) {
             K1 = 1;
             final_bitlo = 1.0;
         }
-        double final_bithi = k_to_bit(P, K);
+        double final_bithi = k_to_bit(P, last_tested_K);
 
         qsort(found_k, total_found_k, sizeof(u128), cmp_u128);
         u128 raw_factors[1024];
@@ -1105,6 +1116,7 @@ int main(int argc, char **argv) {
                 char sf[64];
                 u128_to_str(f, sf);
                 printf("# %s is composite\n", sf);
+                continue;
             }
             bool comp_mult = false;
             for (int j = 0; j < i; j++) {
@@ -1128,7 +1140,7 @@ int main(int argc, char **argv) {
 
         char s_begink[64], s_endk[64];
         u128_to_str(K1, s_begink);
-        u128_to_str(K, s_endk);
+        u128_to_str(last_tested_K, s_endk);
 
         char json_line[8192];
         int pos = snprintf(json_line, sizeof(json_line),
